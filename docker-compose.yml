@@ -1,0 +1,12 @@
+version: '3.8'
+
+services:
+  ticket-platform:
+    build: .
+    container_name: ticket_booking_platform
+    ports:
+      - "8000:8000"
+    volumes:
+      # Map the tickets database file to persist data between container restarts
+      - ./tickets.db:/app/tickets.db
+    restart: always

@@ -1,0 +1,29 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# SQLite Databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Testing & Environments
+.pytest_cache/
+.env
+venv/
+.venv/
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+
+# Logs
+*.log
+.gemini/
+antigravity/
+
+# OS specific files
+.DS_Store
+Thumbs.db
