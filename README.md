@@ -1,109 +1,293 @@
-# EventHub
+# EventHub — Event Discovery & Ticket Booking Platform
 
-EventHub is a responsive event discovery and ticket booking application built for the Incubyte TDD assessment. The repository keeps a React/Vite client and a FastAPI service in separate directories. This delivery covers the Phase 1 foundation and the assessment's core event booking flows; it does not include payment processing or external integrations.
+A full-stack event discovery and ticket booking application built for the **Incubyte TDD Assessment**. EventHub enables attendees to discover events, check ticket availability, reserve seats, and manage bookings, while administrators can manage event listings, inventory, bookings, and sales summaries.
 
-## Problem and scope
+The application is built with **React, FastAPI, and SQLite**, with booking and inventory rules enforced at the API and database layers.
 
-Attendees need to find events, see current availability, reserve tickets, and manage their bookings. Administrators need to publish events and review inventory and bookings. EventHub provides these local application workflows while keeping the booking and inventory rules on the API.
+<p align="center">
+  <strong>EventHub</strong><br/>
+  Discover events. Reserve your seat. Be part of the experience.
+</p>
 
-### Included
+---
 
-- Account registration, login, and bearer-token session handling.
-- Public event listing, search, category/date/price filters, and event details.
-- Admin event create, edit, delete, and inventory adjustment.
-- Ticket booking, attendee booking history, and cancellation with inventory restoration.
-- Admin event creation and management, a booking-status filtered booking desk, booking cancellation, ticket inventory controls, and gross ticket sales summaries by event.
-- SQLite persistence and health reporting.
+## Contents
 
-### Out of scope
+- [Project Overview](#project-overview)
+- [Features](#features)
+- [Application Screenshots](#application-screenshots)
+- [Demo](#demo)
+- [Technology Stack](#technology-stack)
+- [Architecture](#architecture)
+- [Core Engineering Decisions](#core-engineering-decisions)
+- [Data Model](#data-model)
+- [API Reference](#api-reference)
+- [Getting Started](#getting-started)
+- [Running the Tests](#running-the-tests)
+- [Environment Configuration](#environment-configuration)
+- [Project Structure](#project-structure)
+- [Security Considerations](#security-considerations)
+- [Known Limitations](#known-limitations)
+- [AI Usage & Development Transparency](#ai-usage--development-transparency)
 
-Payment processing, email delivery, social sign-in, deployment infrastructure, and production-grade account recovery are not part of this phase.
+---
 
-## Technology
+## Project Overview
 
-- **Frontend:** React, JavaScript, Vite, Tailwind CSS, React Router, Axios
-- **Backend:** Python, FastAPI, SQLAlchemy, Pydantic
-- **Storage:** SQLite
-- **Tests:** Pytest and HTTPX; Vitest and React Testing Library
+Event booking systems need to keep event availability accurate while handling multiple users attempting to reserve tickets. They also need clear separation between attendee and administrator capabilities.
+
+EventHub addresses these requirements through a role-based application with:
+
+- A responsive React frontend for event discovery and booking.
+- A FastAPI backend responsible for validation, authorization, and business rules.
+- SQLAlchemy models backed by SQLite for persistent storage.
+- Automated backend and frontend tests.
+- Transaction-safe ticket reservation and cancellation workflows.
+
+**Project scope:** This delivery covers the Phase 1 foundation and the assessment's core event-booking workflows. Payment processing and external integrations are intentionally excluded.
+
+## Features
+
+### Attendee experience
+
+- Register and log in securely.
+- Browse upcoming events and view event details.
+- Search events and filter by category, date, and price.
+- Check current ticket availability.
+- Select a ticket quantity and reserve seats.
+- View personal booking history.
+- Cancel eligible bookings before an event begins.
+
+### Administrator experience
+
+- Create, update, and delete events.
+- Manage ticket inventory and add seats.
+- View all events and booking records.
+- Filter bookings by booking status.
+- Cancel eligible upcoming bookings.
+- Review booking counts, tickets sold, and gross booking value.
+- View sales summaries at overall and event level.
+
+### Platform capabilities
+
+- Persistent SQLite storage.
+- JWT-based authentication.
+- Role-based authorization.
+- Password hashing with bcrypt.
+- API health endpoint and interactive Swagger documentation.
+- Automated backend and frontend test suites.
+
+## Application Screenshots
+
+Screenshots from the locally running application are available in the [`ss/`](./ss/) directory.
+
+> The images below can be embedded individually once their exact filenames are known.
+
+**Suggested screenshot coverage:**
+- Event discovery and home page
+- Event details and ticket selection
+- Booking confirmation
+- My Bookings / My Tickets
+- Organizer Dashboard
+- Admin Command Center
+
+[Browse the screenshots](./ss/)
+
+## Demo
+
+A walkthrough video demonstrates the primary EventHub user journeys, including event discovery, ticket booking, booking management, and administrator workflows.
+
+https://app.heygen.com/videos/eventra-project-demo-male-indian-english-voiceover-58af0da40fb8c60cd22efc1e2142d967
+
+
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React, JavaScript, Vite |
+| Styling | Tailwind CSS |
+| Routing | React Router |
+| API communication | Axios |
+| Backend | Python, FastAPI |
+| ORM | SQLAlchemy |
+| Validation | Pydantic |
+| Database | SQLite |
+| Authentication | JWT, bcrypt |
+| Backend testing | Pytest, HTTPX |
+| Frontend testing | Vitest, React Testing Library |
 
 ## Architecture
 
+EventHub follows a frontend–backend architecture. The frontend handles presentation and user interaction, while the backend owns business logic, validation, authorization, and persistence.
+
 ```text
-frontend/src/{components,context,pages,services}  React UI and API client
-backend/app/{routes,services,schemas,models}       HTTP, rules, validation, ORM
-backend/app/{core,dependencies}                    JWT/password security and guards
-backend/tests                                      isolated API and database tests
+                 ┌──────────────────────────┐
+                 │       React Client       │
+                 │                          │
+                 │  Pages · Components      │
+                 │  Context · API Services  │
+                 └────────────┬─────────────┘
+                              │
+                         HTTP / JSON
+                              │
+                 ┌────────────▼─────────────┐
+                 │       FastAPI API        │
+                 │                          │
+                 │  Routes · Dependencies   │
+                 │  Authentication          │
+                 │  Business Services       │
+                 │  Pydantic Schemas        │
+                 └────────────┬─────────────┘
+                              │
+                         SQLAlchemy
+                              │
+                 ┌────────────▼─────────────┐
+                 │        SQLite DB         │
+                 │                          │
+                 │  Users · Events          │
+                 │  Bookings                │
+                 └──────────────────────────┘
 ```
 
-The API owns validation and booking rules. SQLAlchemy models describe users, events, and bookings. Test fixtures use a temporary SQLite database, separate from the local development database. SQLite foreign keys are enabled. Ticket reservation is performed as a conditional database update so concurrent requests cannot sell the same last seat twice. Cancellation changes the booking state and restores inventory in the same transaction.
+The backend is divided into routes, services, schemas, models, core security utilities, and dependencies. This separation keeps HTTP handling, business rules, validation, and persistence responsibilities distinct.
 
-The admin dashboard totals gross ticket sales from confirmed bookings, both overall and per event. Cancelled bookings remain in the history and are excluded from these totals. The application does not process payments, so the dashboard reports booking value rather than settled cash or net profit.
+## Core Engineering Decisions
 
-### Data model
+### 1. Transaction-safe ticket reservation
 
-- **User:** name, unique email, password hash, attendee/admin role.
-- **Event:** unique code, title, description, category, venue, start time, ticket price, available seats.
-- **Booking:** attendee, event, ticket quantity, server-calculated total, status, timestamps.
+A booking must never reduce available inventory below zero. Instead of relying only on an application-level availability check, the reservation uses a conditional database update.
 
-Passwords are bcrypt-hashed. Signed access tokens use an environment-provided JWT secret. Admins are provisioned through a local interactive CLI rather than an open public role-selection field.
+This ensures that the inventory is updated only when sufficient seats remain, reducing the risk of two concurrent booking requests reserving the same final seats.
 
-## API overview
+### 2. Atomic cancellation
+
+Cancellation updates the booking status and restores the corresponding ticket inventory within the same database transaction.
+
+This keeps booking history and event availability consistent. A cancelled booking cannot be cancelled again.
+
+### 3. Server-side price calculation
+
+The backend calculates the booking total using the event's stored ticket price and requested quantity. The client does not determine the authoritative booking amount.
+
+### 4. Role-based access control
+
+Attendee and administrator permissions are enforced by the backend. Administrator accounts are provisioned through a local CLI command rather than a public role-selection field during registration.
+
+### 5. Isolated test database
+
+Backend tests use temporary SQLite databases instead of the local development database. This prevents test execution from modifying local application data.
+
+### 6. Meaningful sales reporting
+
+The admin dashboard reports gross booking value from confirmed bookings, both overall and per event. Cancelled bookings are excluded.
+
+Since the application does not process payments, these figures represent booking value—not settled cash, revenue recognition, or net profit.
+
+## Data Model
+
+The application uses three primary entities.
+
+| Entity | Important fields | Purpose |
+|---|---|---|
+| User | Name, email, password hash, role | Stores attendee and administrator accounts |
+| Event | Code, title, description, category, venue, start time, ticket price, available seats | Stores event details and inventory |
+| Booking | User, event, quantity, total, status, timestamps | Records ticket reservations and their lifecycle |
+
+**Relationships:**
+- A user can have multiple bookings.
+- An event can have multiple bookings.
+- Each booking belongs to one attendee and one event.
+
+Event codes and user email addresses are unique. Booking totals are calculated by the backend.
+
+## API Reference
 
 Interactive API documentation is available at `/docs` when the backend is running.
 
-| Method | Path | Access | Purpose |
-| --- | --- | --- | --- |
-| GET | `/api/health` | Public | Application and database connectivity |
-| POST | `/api/auth/register` | Public | Create attendee account |
-| POST | `/api/auth/login` | Public | Obtain access token |
-| GET | `/api/auth/me` | Signed in | Read current account |
-| GET | `/api/events` | Public | Browse and filter upcoming events |
-| GET | `/api/events/{event_id}` | Public | Event details |
-| POST | `/api/events` | Admin | Create event |
-| PUT | `/api/events/{event_id}` | Admin | Update event |
-| DELETE | `/api/events/{event_id}` | Admin | Delete event without booking history |
-| POST | `/api/events/{event_id}/book` | Signed in | Reserve tickets |
-| GET | `/api/bookings/me` | Signed in | Current attendee's bookings |
-| POST | `/api/bookings/{booking_id}/cancel` | Owner | Cancel an eligible booking |
-| GET | `/api/events/admin` | Admin | All event inventory |
-| GET | `/api/bookings` | Admin | Booking overview |
-| GET | `/api/admin/dashboard` | Admin | Booking counts, tickets sold, and gross ticket sales by event |
-| POST | `/api/admin/bookings/{booking_id}/cancel` | Admin | Cancel an upcoming booking and restore its seats |
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/api/health` | Public | Application and database health |
+| POST | `/api/auth/register` | Public | Register an attendee |
+| POST | `/api/auth/login` | Public | Authenticate and obtain an access token |
+| GET | `/api/auth/me` | Authenticated | Get current account |
+| GET | `/api/events` | Public | Browse and filter events |
+| GET | `/api/events/{event_id}` | Public | Get event details |
+| POST | `/api/events` | Admin | Create an event |
+| PUT | `/api/events/{event_id}` | Admin | Update an event |
+| DELETE | `/api/events/{event_id}` | Admin | Delete an event without booking history |
+| POST | `/api/events/{event_id}/book` | Authenticated | Reserve tickets |
+| GET | `/api/bookings/me` | Authenticated | View personal bookings |
+| POST | `/api/bookings/{booking_id}/cancel` | Booking owner | Cancel an eligible booking |
+| GET | `/api/events/admin` | Admin | View all event inventory |
+| GET | `/api/bookings` | Admin | View booking records |
+| GET | `/api/admin/dashboard` | Admin | View booking and sales summaries |
+| POST | `/api/admin/bookings/{booking_id}/cancel` | Admin | Cancel an eligible booking |
 
-## Prerequisites
+## Getting Started
 
-- Python 3.11+
-- Node.js 20.19+ or 22.12+ and npm (Vite runtime requirement)
+### Prerequisites
+
+- Python 3.11 or later
+- Node.js 20.19+ or 22.12+
+- npm
 - Git
 
-## Setup
+### 1. Clone the repository
 
-Run these commands from the repository root in PowerShell:
+```powershell
+git clone https://github.com/vanshul04/incubyte-event-ticket-booking.git
+cd incubyte-event-ticket-booking
+```
+
+### 2. Configure the backend
+
+Create and activate a virtual environment:
 
 ```powershell
 python -m venv backend/.venv
 backend/.venv/Scripts/Activate.ps1
+```
+
+Install dependencies:
+
+```powershell
 python -m pip install -r backend/requirements.txt
+```
+
+Create the environment file:
+
+```powershell
 Copy-Item .env.example .env
 ```
 
-Replace the example JWT secret in `.env` with a private random value of at least 32 bytes. For example, generate one without putting it in source control:
+Generate a private JWT secret:
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Set `JWT_SECRET_KEY` in `.env` to the generated value. The default SQLite file is `backend/data/eventhub.sqlite3`; its absolute path is resolved relative to the backend application, independent of the current terminal directory. `DATABASE_URL` is optional. `FRONTEND_ORIGINS` defaults to local Vite origins.
+Add the generated value to `.env` as `JWT_SECRET_KEY`. Do not commit the real secret.
 
-### Start the backend
+### 3. Start the backend
+
+From the repository root:
 
 ```powershell
 python -m uvicorn app.main:app --app-dir backend --reload
 ```
 
-API: <http://localhost:8000> · API docs: <http://localhost:8000/docs> · Health: <http://localhost:8000/api/health>
+Backend services:
 
-Create the first administrator interactively:
+| Service | URL |
+|---|---|
+| API | http://localhost:8000 |
+| Swagger documentation | http://localhost:8000/docs |
+| Health endpoint | http://localhost:8000/api/health |
+
+### 4. Create an administrator
+
+Run:
 
 ```powershell
 Push-Location backend
@@ -111,9 +295,11 @@ python -m app.cli create-admin --name "Event Admin" --email admin@example.com
 Pop-Location
 ```
 
-### Start the frontend
+Follow the CLI prompts to complete administrator provisioning.
 
-In another terminal:
+### 5. Start the frontend
+
+Open a second terminal:
 
 ```powershell
 cd frontend
@@ -121,48 +307,186 @@ npm install
 npm run dev
 ```
 
-Vite serves the app at <http://localhost:5173>. It uses `http://localhost:8000` by default. To point it to another backend, set `VITE_API_BASE_URL` in `frontend/.env.local` (for example, `VITE_API_BASE_URL=http://localhost:8000`).
+Open the Vite development URL:
 
-## Tests and build
+**http://localhost:5173**
+
+The frontend uses `http://localhost:8000` as its default API base URL. To configure another API URL, set `VITE_API_BASE_URL` in `frontend/.env.local`.
+
+## Running the Tests
+
+The project includes separate backend and frontend test suites.
+
+### Backend
 
 From the repository root:
 
 ```powershell
 python -m pytest -c backend/pytest.ini backend
+```
+
+Backend coverage includes:
+
+- Authentication and authorization
+- Event creation and management
+- Input validation
+- Ticket availability and booking
+- Attendee and administrator cancellation
+- Inventory restoration
+- Sales summaries
+- Health reporting
+
+### Frontend
+
+From the repository root:
+
+```powershell
 cd frontend
 npm test
+```
+
+Frontend tests cover rendered application behavior, page flows, dashboard metrics, booking cancellation, and route protections.
+
+### Production build
+
+```powershell
 npm run build
 ```
 
-Backend tests use isolated temporary databases and cover validation, authentication/authorization, event management, ticket availability, attendee/admin cancellation, sales summaries, and health. Frontend tests cover the rendered application, page flows, dashboard metrics, booking cancellation, and route protections. Test-first RED runs were captured during implementation; the recorded progression is summarized in `TEST_REPORT.md`.
+Run this command from the `frontend/` directory.
 
-## Screenshots
+See [`TEST_REPORT.md`](./TEST_REPORT.md) for the recorded test-first progression, verification results, and known testing limitations.
 
-The running EventHub page was visually checked locally. No image captures have been saved under `screenshots/` yet; capture the real running page and add those image files there before sharing a visual walkthrough.
+## Environment Configuration
 
-## Environment and Git hygiene
+| Variable | Purpose |
+|---|---|
+| `JWT_SECRET_KEY` | Secret used to sign access tokens |
+| `DATABASE_URL` | Optional database connection URL |
+| `FRONTEND_ORIGINS` | Allowed frontend origins |
+| `VITE_API_BASE_URL` | Frontend API base URL |
 
-Copy `.env.example` to `.env` for local settings. Never commit `.env`, virtual environments, `node_modules`, SQLite files, build output, or test caches. `.gitignore` excludes these paths.
+The default database is stored at:
 
-## Deployment preparation
+```text
+backend/data/eventhub.sqlite3
+```
 
-For a deployment, provide a private `JWT_SECRET_KEY` of at least 32 bytes and a `DATABASE_URL` pointing to persistent storage; set `FRONTEND_ORIGINS` to the deployed frontend origin and build the frontend with `VITE_API_BASE_URL` set to the deployed API root. Start the API with `uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000` from the repository root, and build the client with `npm run build` from `frontend/`. This repository has not been deployed; SQLite persistence and HTTPS termination must be provisioned by the target host.
+The database path is resolved relative to the backend application. SQLite foreign-key enforcement is enabled.
 
-## AI usage
+## Project Structure
 
-- **Tool:** OpenAI Codex in this chat, running GPT-6.
-- **Assistance:** Repository inspection, architecture and implementation planning, test authoring, feature implementation, debugging, and documentation.
-- **Review and verification in this session:** The agent inspected API authorization and transaction rules, wrote tests before the related implementation, reviewed the resulting files, ran backend/frontend suites and the production build, and checked the local health endpoint, SQLite connection, and live EventHub UI. See `TEST_REPORT.md` for the actual results and limitations.
-- **Human review:** This README does not claim that the assessment candidate has completed a personal line-by-line review or can explain all implementation choices. The candidate should do so before submission.
-- **Mistakes and limits found:** The expanded app shell initially had a health-check client but no visible connection state; a test-first follow-up added it. Admin sales show confirmed booking value, not settled payments or net profit, because no payment or event-cost data exists. Some initial RED output was not saved as full logs; see `TEST_REPORT.md`.
+```text
+EventHub/
+│
+├── backend/
+│   ├── app/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── schemas/
+│   │   ├── models/
+│   │   ├── core/
+│   │   ├── dependencies/
+│   │   └── cli.py
+│   │
+│   ├── tests/
+│   ├── requirements.txt
+│   └── pytest.ini
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── pages/
+│   │   └── services/
+│   ├── package.json
+│   └── vite.config.js
+│
+├── ss/
+│   └── Application screenshots
+│
+├── prompts/
+│   └── conversation.md
+│
+├── .env.example
+├── .gitignore
+├── README.md
+└── TEST_REPORT.md
+```
 
-The official Incubyte article describing its assessment says AI tools are allowed and emphasizes explaining how they were used and understanding the submitted code. See [Incubyte's assessment interview article](https://incubyte.co/wait-were-actually-building-something/).
+## Security Considerations
 
-The visible user/assistant message transcript and the complete attached assessment prompt are saved in [prompts/conversation.md](prompts/conversation.md). The export omits private system/developer instructions, internal reasoning, and raw tool output items.
+- Passwords are stored as bcrypt hashes, not plaintext.
+- Authentication uses signed JWT access tokens.
+- Protected operations require authentication.
+- Administrator operations require administrator authorization.
+- Booking ownership is checked before attendee cancellation.
+- Booking totals are calculated server-side.
+- Secrets and local environment files are excluded from version control.
 
-## Known limitations
+## Known Limitations
 
-- No payment, email, password reset, refresh-token rotation, or deployed hosting environment.
-- Admin provisioning is a local CLI operation; no public role escalation is exposed.
-- SQLite is appropriate for this assessment and local use, not a horizontally scaled booking deployment.
-- No sample event data is seeded; create an admin and add events to explore the workflows.
+This is an assessment-focused implementation, not a production payment platform.
+
+- No payment gateway or payment settlement.
+- No email notifications or delivery.
+- No social sign-in or password recovery.
+- No refresh-token rotation.
+- Administrator provisioning is performed locally through the CLI.
+- No deployed hosting environment is included.
+- SQLite is suitable for local assessment use but is not intended as the database for a horizontally scaled booking deployment.
+- No sample events are seeded automatically; an administrator must create events before attendees can book tickets.
+
+## Deployment Preparation
+
+For deployment:
+
+1. Configure a private `JWT_SECRET_KEY` of at least 32 bytes.
+2. Configure `DATABASE_URL` to point to persistent storage.
+3. Set `FRONTEND_ORIGINS` to the deployed frontend origin.
+4. Build the frontend with the deployed API URL configured through `VITE_API_BASE_URL`.
+5. Run the backend with an appropriate production ASGI server configuration.
+6. Provision HTTPS termination and persistent database storage through the hosting environment.
+
+The repository has not been deployed. These are preparation instructions, not a claim of a live production deployment.
+
+## AI Usage & Development Transparency
+
+OpenAI Codex was used as a development assistant during this assessment.
+
+**Areas where AI assistance was used:**
+- Repository inspection and implementation planning.
+- Architecture and feature planning.
+- Test authoring and implementation support.
+- Debugging and validation.
+- Documentation and code review assistance.
+
+**Verification performed during development:**
+- Backend and frontend test suites were run.
+- The frontend production build was checked.
+- API health and SQLite connectivity were checked locally.
+- The running EventHub interface was visually inspected.
+- Authentication, authorization, booking, cancellation, and inventory behavior were reviewed.
+
+**Development transparency:**
+- Test-first RED runs were captured during implementation, with the recorded progression summarized in `TEST_REPORT.md`.
+- Some initial RED output was not preserved as full logs; this limitation is documented in the test report.
+- The visible conversation transcript and attached assessment prompt are available in [`prompts/conversation.md`](./prompts/conversation.md). This is not a raw export of every internal system instruction, reasoning trace, or tool output.
+- AI assistance is disclosed rather than presenting AI-generated work as exclusively human-authored.
+- The candidate should personally review the implementation and be prepared to explain the architecture, database transactions, authorization rules, and testing decisions.
+
+The official [Incubyte assessment article](https://incubyte.co/wait-were-actually-building-something/) discusses the use of AI tools and the importance of understanding and explaining submitted work.
+
+---
+
+## Assessment Focus
+
+EventHub demonstrates a full-stack implementation of the core event-booking lifecycle, with particular attention to:
+
+- Separation of frontend and backend responsibilities.
+- Server-side validation and role-based access control.
+- Transaction-safe ticket inventory management.
+- Booking ownership and cancellation rules.
+- Automated testing and documented development decisions.
+
+**Built as part of the Incubyte TDD Assessment.**
